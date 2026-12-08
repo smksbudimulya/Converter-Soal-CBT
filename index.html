@@ -1,0 +1,193 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Soal Word ke Candy CBT</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef3f1;--card:#fff;--ink:#17302b;--acc:#0b6e5f;--line:#c5d5d0}
+@media(prefers-color-scheme:dark){:root{--bg:#10201c;--card:#18302a;--ink:#e3efeb;--acc:#4cc3ac;--line:#34524a}}
+body{font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink);max-width:820px;margin:auto;padding:20px}
+button,input,select{font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);margin:4px 4px 4px 0}
+button{border-color:var(--acc);cursor:pointer}
+article{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin:12px 0;overflow-x:auto}
+article img{background:#fff;vertical-align:middle;max-width:100%}p{margin:6px 0}#msg{white-space:pre-line;color:var(--acc)}
+</style></head><body>
+<h1>Soal Word ke Candy CBT</h1>
+<p>Pilih file .docx, periksa kunci jawaban, lalu unduh Excel.</p>
+<input type="file" id="file" accept=".docx"><br>
+<button id="dl">Unduh Excel</button><button id="clr">Hapus data</button><br>
+<input type="password" id="key" placeholder="API key Gemini (opsional)"><input id="model" value="gemini-3.8-flash"><button id="ai">Cek kunci dengan AI</button>
+<div id="msg"></div><div id="list"></div>
+<dialog id="crop"><p>Geser di atas gambar untuk memilih area.</p>
+<div style="position:relative;display:inline-block"><img id="pic" alt="gambar soal" style="display:block;max-width:100%;max-height:60vh;touch-action:none;cursor:crosshair"><div id="box" style="position:absolute;pointer-events:none"></div></div><br>
+<select id="target"><option value="ganti">Ganti gambar ini</option><option value="0">Jadikan pilihan A</option><option value="1">Jadikan pilihan B</option><option value="2">Jadikan pilihan C</option><option value="3">Jadikan pilihan D</option><option value="4">Jadikan pilihan E</option></select>
+<button id="ok">Potong</button><button onclick="crop.close()">Tutup</button></dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>MathJax={svg:{fontCache:'none'},startup:{typeset:false}}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), L='ABCDE';
+let data={name:'soal',q:[]}, zip, rels, nums, warns;
+const kids=(e,n)=>e?[...e.children].filter(c=>!n||c.localName===n):[];
+const kid=(e,n)=>kids(e,n)[0];
+const val=e=>e?(e.getAttribute('w:val')??e.getAttribute('m:val')):null;
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const xml=async p=>{const f=zip.file(p);return f?new DOMParser().parseFromString(await f.async('string'),'application/xml'):null};
+
+// Persamaan Word (OMML) ke LaTeX
+const SYM={'×':'\\times ','÷':'\\div ','≤':'\\le ','≥':'\\ge ','≠':'\\ne ','±':'\\pm ','→':'\\to ','∞':'\\infty ','π':'\\pi ','α':'\\alpha ','β':'\\beta ','θ':'\\theta ','Σ':'\\Sigma ','∑':'\\sum ','∫':'\\int ','∏':'\\prod ','∈':'\\in ','∪':'\\cup ','∩':'\\cap ','°':'^{\\circ}','−':'-','·':'\\cdot ','{':'\\{','}':'\\}','%':'\\%','#':'\\#','&':'\\&','$':'\\$'};
+function tex(n){
+  const all=e=>kids(e).map(tex).join(''), a=k=>kid(n,k)?all(kid(n,k)):'';
+  const pr=k=>val(kid(kid(n,n.localName+'Pr'),k));
+  switch(n.localName){
+    case 'r': return kids(n,'t').map(t=>[...t.textContent].map(c=>SYM[c]??c).join('')).join('');
+    case 'f': return `\\frac{${a('num')}}{${a('den')}}`;
+    case 'sSup': return `{${a('e')}}^{${a('sup')}}`;
+    case 'sSub': return `{${a('e')}}_{${a('sub')}}`;
+    case 'sSubSup': return `{${a('e')}}_{${a('sub')}}^{${a('sup')}}`;
+    case 'rad': return a('deg')?`\\sqrt[${a('deg')}]{${a('e')}}`:`\\sqrt{${a('e')}}`;
+    case 'nary': return `${SYM[pr('chr')||'∫']||'\\int '}_{${a('sub')}}^{${a('sup')}}{${a('e')}}`;
+    case 'func': return `\\operatorname{${a('fName')}}{${a('e')}}`;
+    case 'limLow': return `\\mathop{${a('e')}}\\limits_{${a('lim')}}`;
+    case 'bar': return `\\overline{${a('e')}}`;
+    case 'acc': return `\\hat{${a('e')}}`;
+    case 'm': return `\\begin{matrix}${kids(n,'mr').map(r=>kids(r,'e').map(all).join(' & ')).join(' \\\\ ')}\\end{matrix}`;
+    case 'eqArr': return `\\begin{matrix}${kids(n,'e').map(all).join(' \\\\ ')}\\end{matrix}`;
+    case 'd': {const f=c=>c===''?'.':c==='{'?'\\{':c==='}'?'\\}':c;
+      return `\\left${f(pr('begChr')??'(')} ${kids(n,'e').map(all).join(',')} \\right${f(pr('endChr')??')')}`;}
+    default: return /Pr$/.test(n.localName)?'':all(n);
+  }
+}
+const load=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
+function canvas(i,w,h){const c=document.createElement('canvas');c.width=Math.ceil(w);c.height=Math.ceil(h);c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c}
+async function eqImg(latex){
+  await MathJax.startup.promise;
+  const s=MathJax.tex2svg(latex,{display:false}).querySelector('svg');
+  const w=parseFloat(s.getAttribute('width'))*8, h=parseFloat(s.getAttribute('height'))*8;
+  s.setAttribute('width',w);s.setAttribute('height',h);s.setAttribute('xmlns','http://www.w3.org/2000/svg');s.style.color='#000';
+  const i=await load('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s.outerHTML));
+  return `<img class="fm-editor-equation" src="${canvas(i,w,h).toDataURL()}" data-mlang="latex" data-equation="${encodeURIComponent(latex)}" />`;
+}
+function part(i,x,y,w,h){const c=document.createElement('canvas');c.width=Math.max(1,i.width*w);c.height=Math.max(1,i.height*h);
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+  g.drawImage(i,i.width*x,i.height*y,i.width*w,i.height*h,0,0,c.width,c.height);return c}
+async function picture(id,sr){
+  const p=rels[id], f=p&&zip.file('word/'+p.replace(/^\/word\//,''));
+  if(!f)return '';
+  try{
+    const ext=p.split('.').pop().toLowerCase().replace('jpg','jpeg');
+    const i=await load(`data:image/${ext};base64,`+await f.async('base64'));
+    const pc=k=>(+(sr?.getAttribute(k)||0))/100000;
+    const cut=part(i,pc('l'),pc('t'),1-pc('l')-pc('r'),1-pc('t')-pc('b'));
+    let w=Math.min(cut.width,400), url;
+    do{url=canvas(cut,w,cut.height*w/cut.width).toDataURL('image/jpeg',.8);w*=.8}while(url.length>25000&&w>60);
+    return `<img src="${url}" />`;
+  }catch(e){warns.push('Ada gambar yang formatnya tidak didukung: '+p);return ''}
+}
+async function inline(n){
+  const t=n.localName;
+  if(t==='oMath')return eqImg(tex(n));
+  if(t==='r'&&n.prefix==='w'){
+    const rp=kid(n,'rPr'); let s='';
+    for(const c of kids(n)){
+      if(c.localName==='t')s+=esc(c.textContent);
+      else if(c.localName==='tab')s+=' ';
+      else if(c.localName==='br')s+='<br />';
+      else if(c!==rp){for(const b of c.getElementsByTagName('a:blip'))s+=await picture(b.getAttribute('r:embed'),b.parentNode.getElementsByTagName('a:srcRect')[0]);
+        if(c.localName==='object')warns.push('Ada objek Equation lama/OLE yang tidak terbaca.')}
+    }
+    if(!s)return '';
+    const on=k=>kid(rp,k)&&!['0','false','none'].includes(val(kid(rp,k)));
+    const v=val(kid(rp,'vertAlign'));
+    if(v==='superscript')s=`<sup>${s}</sup>`; if(v==='subscript')s=`<sub>${s}</sub>`;
+    if(on('i'))s=`<em>${s}</em>`; if(on('b'))s=`<strong>${s}</strong>`; if(on('u'))s=`<u>${s}</u>`;
+    return s;
+  }
+  if(/Pr$|^del$/.test(t))return '';
+  let s='';for(const c of kids(n))s+=await inline(c);return s;
+}
+
+async function parse(file){
+  zip=await JSZip.loadAsync(file);warns=[];
+  const doc=await xml('word/document.xml'), r=await xml('word/_rels/document.xml.rels'), nx=await xml('word/numbering.xml');
+  rels={};for(const e of r.getElementsByTagName('Relationship'))rels[e.getAttribute('Id')]=e.getAttribute('Target');
+  nums={};
+  if(nx){const abs={};
+    for(const a of kids(nx.documentElement,'abstractNum'))abs[a.getAttribute('w:abstractNumId')]=Object.fromEntries(kids(a,'lvl').map(l=>[l.getAttribute('w:ilvl'),val(kid(l,'numFmt'))]));
+    for(const n of kids(nx.documentElement,'num'))nums[n.getAttribute('w:numId')]=abs[val(kid(n,'abstractNumId'))];}
+  const body=kid(doc.documentElement,'body');
+  if(body.getElementsByTagName('w:tbl').length)warns.push('Dokumen berisi tabel. Isi tabel dibaca sebagai paragraf biasa, periksa hasilnya.');
+  const q=[];let cur=null,pass=null,collect=false;
+  for(const p of body.getElementsByTagName('w:p')){
+    let html=(await inline(p)).trim(); if(!html)continue;
+    const plain=p.textContent.trim();
+    const m=plain.match(/(?:text|teks|bacaan|wacana|passage).*?(\d+)\s*(?:to|-|–|sampai|s\/d|s\.d\.|until|and|dan)\s*(\d+)/i);
+    if(m){pass={from:+m[1],to:+m[2],html:[]};collect=true;cur=null;continue}
+    const np=kid(kid(p,'pPr'),'numPr');
+    let fmt=np&&nums[val(kid(np,'numId'))]?.[val(kid(np,'ilvl'))||'0'];
+    const tq=!np&&plain.match(/^(\d+)\s*[.)]\s+/), to=!np&&plain.match(/^\*?[a-eA-E]\s*[.)]\s*/);
+    if(tq){fmt='decimal';html=html.replace(/\d+\s*[.)]\s*/,'')}
+    if(to){fmt='lowerLetter';html=html.replace(/\*?[a-eA-E]\s*[.)]\s*/,'')}
+    // Daftar bernomor di dalam bacaan tidak dianggap soal
+    const isQ=fmt==='decimal'&&(!collect||q.length+1>=pass.from);
+    if(isQ){collect=false;cur={body:[html],opt:[],key:'A',n:q.length+1};
+      if(pass&&cur.n>=pass.from&&cur.n<=pass.to)cur.pass=pass.html;q.push(cur)}
+    else if(collect)pass.html.push(html);
+    else if(/letter/i.test(fmt||'')&&cur&&cur.opt.length<5){
+      if(to&&to[0][0]==='*')cur.key=L[cur.opt.length];cur.opt.push(html)}
+    else if(cur&&!cur.opt.length)cur.body.push(html);
+    else if(cur)warns.push(`Baris setelah soal ${cur.n} dilewati: "${plain.slice(0,50)}"`);
+  }
+  const wrap=a=>a.map(x=>`<p>${x}</p>`).join('\n');
+  data={name:file.name.replace(/\.docx$/i,''),q:q.map(x=>({
+    soal:(x.pass?wrap(x.pass)+'\n<p>&nbsp;</p>\n':'')+wrap(x.body),
+    opt:[...L].map((_,i)=>x.opt[i]?`<p>${x.opt[i]}</p>`:''),key:x.key}))};
+  data.q.forEach((x,i)=>{const c=x.opt.filter(Boolean).length;
+    if(c<4)warns.push(`Soal ${i+1}: hanya ${c} pilihan.`);
+    if([x.soal,...x.opt].some(s=>s.length>32767))warns.push(`Soal ${i+1}: melebihi batas sel Excel (32.767 karakter), perkecil gambar atau bacaan.`)});
+}
+const say=t=>$('msg').textContent=t;
+function save(){try{localStorage.setItem('cbt',JSON.stringify(data))}catch(e){say('Data terlalu besar untuk disimpan di browser. Unduh Excel sebelum menutup halaman.')}}
+function render(){
+  $('list').innerHTML='';
+  data.q.forEach((x,i)=>{const a=document.createElement('article');
+    a.innerHTML=`<b>Soal ${i+1}</b>${x.soal}${x.opt.map((o,j)=>o?`<div style="display:flex;gap:8px"><b>${L[j]}</b>${o}</div>`:'').join('')}<label>Kunci <select>${[...L].map(l=>`<option ${l===x.key?'selected':''}>${l}</option>`).join('')}</select></label>`;
+    a.querySelector('select').onchange=e=>{x.key=e.target.value;save()};$('list').append(a)});
+}
+$('list').onclick=e=>{
+  const img=e.target;if(img.tagName!=='IMG'||img.classList.contains('fm-editor-equation'))return;
+  const x=data.q[[...$('list').children].indexOf(img.closest('article'))], src=img.getAttribute('src');
+  const d=$('crop'), pic=$('pic'), box=$('box');let a=null,sel=null;
+  pic.src=src;box.style.cssText='';d.showModal();
+  const pos=ev=>{const r=pic.getBoundingClientRect(),f=v=>Math.min(1,Math.max(0,v));return [f((ev.clientX-r.left)/r.width),f((ev.clientY-r.top)/r.height)]};
+  pic.onpointerdown=ev=>{ev.preventDefault();a=pos(ev);pic.setPointerCapture(ev.pointerId)};
+  pic.onpointermove=ev=>{if(!a)return;const b=pos(ev);sel=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1])];
+    ['left','top','width','height'].forEach((k,n)=>box.style[k]=sel[n]*100+'%');box.style.border='2px solid red'};
+  pic.onpointerup=()=>a=null;
+  $('ok').onclick=()=>{
+    if(!sel||sel[2]<.02||sel[3]<.02)return;
+    const tag=`<img src="${part(pic,...sel).toDataURL('image/jpeg',.85)}" />`, t=$('target').value;
+    const old=h=>h.replace(/<img [^>]*>/g,m=>m.includes(`src="${src}"`)?tag:m);
+    if(t==='ganti'){x.soal=old(x.soal);x.opt=x.opt.map(old)} else x.opt[+t]=`<p>${tag}</p>`;
+    d.close();render();save();
+  };
+};
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;say('Membaca…');
+  try{await parse(f);render();say(`${data.q.length} soal terbaca. Kunci awal A, periksa sebelum diunduh.\n${warns.join('\n')}`);save()}
+  catch(err){say('Gagal membaca file: '+(err.message||err))}e.target.value=''};
+$('dl').onclick=()=>{if(!data.q.length)return say('Pilih file Word dulu.');
+  const head=['No Soal','Soal','PilA','PilB','PilC','PilD','PilE','jawab','Jenis','file1','file2','fileA','fileB','fileC','fileD','fileE'];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([head,...data.q.map((x,i)=>[i+1,x.soal,...x.opt,x.key,1,'','','','','','',''])]),'CandyCBT');
+  XLSX.writeFile(wb,data.name+'.xlsx')};
+$('clr').onclick=()=>{data={name:'soal',q:[]};localStorage.removeItem('cbt');render();say('Data dihapus.')};
+const strip=s=>s.replace(/<img[^>]*data-equation="([^"]*)"[^>]*>/g,(_,e)=>' $'+decodeURIComponent(e)+'$ ').replace(/<img[^>]*>/g,'[gambar]').replace(/<[^>]+>/g,' ');
+$('ai').onclick=async()=>{const k=$('key').value.trim();if(!k||!data.q.length)return say('Isi API key dan pilih file Word dulu.');
+  localStorage.setItem('gkey',k);say('AI sedang memeriksa…');
+  try{const items=data.q.map((x,i)=>({no:i+1,soal:strip(x.soal),pilihan:x.opt.map((o,j)=>L[j]+'. '+strip(o))}));
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${$('model').value}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':k},
+      body:JSON.stringify({contents:[{parts:[{text:'Jawab tiap soal. Balas JSON array [{"no":1,"jawab":"A"}] saja.\n'+JSON.stringify(items)}]}],generationConfig:{responseMimeType:'application/json'}})});
+    const j=await r.json();if(!r.ok)throw Error(j.error?.message);
+    const diff=JSON.parse(j.candidates[0].content.parts.map(p=>p.text||'').join('')).filter(a=>data.q[a.no-1]&&data.q[a.no-1].key!==a.jawab);
+    say(diff.length?'Periksa ulang (saran AI bisa salah):\n'+diff.map(a=>`Soal ${a.no}: kunci ${data.q[a.no-1].key}, AI menjawab ${a.jawab}`).join('\n'):'AI tidak menemukan perbedaan kunci.');
+  }catch(err){say('Gagal menghubungi Gemini: '+err.message)}};
+try{$('key').value=localStorage.getItem('gkey')||'';const s=localStorage.getItem('cbt');if(s){data=JSON.parse(s);render()}}catch(e){}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
