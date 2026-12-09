@@ -1,4 +1,4 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Soal Word ke Candy CBT</title>
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Converter Word to Excel CBT SMKBM</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@400;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:#e9ecff;--card:#fff;--ink:#1d1b4b;--soft:#5b5a86;--line:#d5d8f7;--a:#5b4bf5;--a2:#b14cf0;--ok:#10b981;--deep:#3427a8;--sh:0 18px 40px -18px #3d32a080,0 3px 8px #3d32a018}
@@ -33,7 +33,7 @@ article img{background:#fff;vertical-align:middle;max-width:100%;border-radius:6
 dialog{max-width:min(92vw,700px);padding:22px}dialog::backdrop{background:#0d0b2acc;backdrop-filter:blur(4px)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body><main>
-<header><h1>Soal Word ke Aplikasi CBT</h1><p>Dari lembar Word menjadi Excel siap import, lengkap dengan bacaan, gambar, dan rumus.</p></header>
+<header><h1>Converter Word to Excel CBT SMKBM</h1><p>Dari lembar Word menjadi Excel siap import, lengkap dengan bacaan, gambar, dan rumus.</p></header>
 <section class="panel">
 <label class="drop">📄 Pilih atau seret file Word ke sini<small>Format .docx</small><input type="file" id="file" accept=".docx" aria-label="Pilih file Word"></label>
 <div class="row"><button id="dl">⬇️ Unduh Excel</button><button id="clr">Hapus data</button></div>
@@ -43,12 +43,52 @@ dialog{max-width:min(92vw,700px);padding:22px}dialog::backdrop{background:#0d0b2
 <dialog id="crop"><p>Geser di atas gambar untuk memilih area.</p>
 <div style="position:relative;display:inline-block"><img id="pic" alt="gambar soal" style="display:block;max-width:100%;max-height:60vh;touch-action:none;cursor:crosshair"><div id="box" style="position:absolute;pointer-events:none"></div></div><br>
 <select id="target"><option value="ganti">Ganti gambar ini</option><option value="0">Jadikan pilihan A</option><option value="1">Jadikan pilihan B</option><option value="2">Jadikan pilihan C</option><option value="3">Jadikan pilihan D</option><option value="4">Jadikan pilihan E</option></select>
-<button id="ok">Potong</button><button onclick="crop.close()">Tutup</button></dialog></main>
+<button id="ok">Potong</button><button onclick="crop.close()">Tutup</button></dialog>
+<footer style="text-align:center;margin-top:32px;color:var(--soft)">© 2026 Antara Kita</footer></main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>MathJax={svg:{fontCache:'none'},startup:{typeset:false}}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.min.js"></script>
 <script>
+// Penulis XLS (BIFF8) tanpa batas 255 karakter
+function makeXLS(rows,CFB){
+  const u16=v=>[v&255,v>>8&255], u32=v=>[...u16(v&65535),...u16(v>>>16)];
+  const rec=(id,d=[])=>[...u16(id),...u16(d.length),...d];
+  const bof=t=>rec(0x809,[...u16(0x600),...u16(t),...u16(0x0DBB),...u16(1996),...u32(0),...u32(6)]);
+  const strs=[],cells=[];
+  rows.forEach((row,r)=>row.forEach((v,c)=>{
+    const at=[...u16(r),...u16(c),...u16(15)];
+    if(typeof v==='number')cells.push(rec(0x203,[...at,...new Uint8Array(new Float64Array([v]).buffer)]));
+    else if(v){cells.push(rec(0xFD,[...at,...u32(strs.length)]));strs.push(String(v).slice(0,32767))}
+  }));
+  const sst=[];let id=0xFC, cur=[...u32(strs.length),...u32(strs.length)];
+  const flush=()=>{sst.push(rec(id,cur));id=0x3C;cur=[]};
+  for(const s of strs){
+    if(cur.length+5>8224)flush();
+    cur.push(...u16(s.length),1);
+    for(let i=0;i<s.length;i++){
+      if(cur.length+2>8224){flush();cur.push(1)}
+      cur.push(...u16(s.charCodeAt(i)));
+    }
+  }
+  flush();
+  const font=rec(0x31,[...u16(200),...u16(0),...u16(0x7FFF),...u16(400),0,0,0,0,0,0,5,0,...[...'Arial'].map(x=>x.charCodeAt(0))]);
+  const xf=style=>rec(0xE0,[0,0,0,0,...u16(style?0xFFF5:1),0x20,0,0,style?0xF4:0,0,0,0,0,0,0,0,0,0xC0,0x20]);
+  const name='CandyCBT';
+  const head=[bof(5),rec(0x42,u16(1200)),rec(0x3D,[0,0,0,0,...u16(18000),...u16(9000),...u16(0x38),0,0,0,0,1,0,...u16(600)]),
+    font,font,font,font,...Array(15).fill(xf(true)),xf(false),rec(0x293,[0,0x80,0,0xFF])].flat();
+  const tail=[...sst.flat(),...rec(0x0A)];
+  const bsLen=4+8+name.length;
+  const sheetPos=head.length+bsLen+tail.length;
+  const bs=rec(0x85,[...u32(sheetPos),0,0,name.length,0,...[...name].map(x=>x.charCodeAt(0))]);
+  const sheet=[bof(0x10),rec(0x200,[...u32(0),...u32(rows.length),...u16(0),...u16(rows[0].length),0,0]),
+    ...cells,rec(0x23E,[...u16(0x6B6),0,0,0,0,...u16(64),0,0,0,0,0,0,0,0]),rec(0x0A)];
+  const parts=[head,bs,tail,...sheet];
+  const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let o=0;
+  for(const p of parts){out.set(p,o);o+=p.length}
+  const cfb=CFB.utils.cfb_new();CFB.utils.cfb_add(cfb,'/Workbook',out);
+  return CFB.write(cfb,{type:'array'});
+}
 const $=id=>document.getElementById(id), L='ABCDE';
 let data={name:'soal',q:[]}, zip, rels, nums, warns;
 const kids=(e,n)=>e?[...e.children].filter(c=>!n||c.localName===n):[];
@@ -200,9 +240,10 @@ $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;say('Membaca
   catch(err){say('Gagal membaca file: '+(err.message||err))}e.target.value=''};
 $('dl').onclick=()=>{if(!data.q.length)return say('Pilih file Word dulu.');
   const head=['No Soal','Soal','PilA','PilB','PilC','PilD','PilE','jawab','Jenis','file1','file2','fileA','fileB','fileC','fileD','fileE'];
-  const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([head,...data.q.map((x,i)=>[i+1,x.soal,...x.opt,x.key,1,'','','','','','',''])]),'CandyCBT');
-  XLSX.writeFile(wb,data.name+'.xlsx')};
+  const rows=[head,...data.q.map((x,i)=>[i+1,x.soal,...x.opt,x.key,1,'','','','','','',''])];
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([makeXLS(rows,XLSX.CFB)],{type:'application/vnd.ms-excel'}));
+  link.download=data.name+'.xls';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)};
 $('clr').onclick=()=>{data={name:'soal',q:[]};localStorage.removeItem('cbt');render();say('Data dihapus.')};
 const strip=s=>s.replace(/<img[^>]*data-equation="([^"]*)"[^>]*>/g,(_,e)=>' $'+decodeURIComponent(e)+'$ ').replace(/<img[^>]*>/g,'[gambar]').replace(/<[^>]+>/g,' ');
 $('ai').onclick=async()=>{const k=$('key').value.trim();if(!k||!data.q.length)return say('Isi API key dan pilih file Word dulu.');
