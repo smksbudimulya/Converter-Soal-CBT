@@ -35,8 +35,8 @@ dialog{max-width:min(92vw,700px);padding:22px}dialog::backdrop{background:#0d0b2
 </style></head><body><main>
 <header><h1>Converter Word to Excel CBT SMKBM</h1><p>Dari lembar Word menjadi Excel siap import, lengkap dengan bacaan, gambar, dan rumus.</p></header>
 <section class="panel">
-<label class="drop">📄 Pilih atau seret file Word ke sini<small>Format .docx</small><input type="file" id="file" accept=".docx" aria-label="Pilih file Word"></label>
-<div class="row"><button id="dl">⬇️ Unduh Excel</button><button id="clr">Hapus data</button></div>
+<label class="drop">📄 Pilih atau seret file Word ke sini<small>Format .docx (file .doc simpan ulang dulu sebagai .docx)</small><input type="file" id="file" accept=".docx,.doc" aria-label="Pilih file Word"></label>
+<div class="row"><select id="fmt" aria-label="Format Excel"><option value="xls">.xls (Candy CBT)</option><option value="xlsx">.xlsx</option></select><button id="dl">⬇️ Unduh Excel</button><button id="clr">Hapus data</button></div>
 <details><summary>Cek kunci dengan AI (opsional)</summary><div class="row"><input type="password" id="key" placeholder="API key Gemini"><input id="model" value="gemini-3.8-flash"><button id="ai">✨ Cek kunci</button></div></details>
 </section>
 <div id="msg"></div><div id="list"></div>
@@ -235,12 +235,15 @@ $('list').onclick=e=>{
     d.close();render();save();
   };
 };
-$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;say('Membaca…');
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  if(/\.doc$/i.test(f.name)){e.target.value='';return say('File .doc (format lama) belum bisa dibaca.\nBuka di Microsoft Word → File → Save As → pilih "Word Document (*.docx)", lalu pilih file barunya.')}
+  say('Membaca…');
   try{await parse(f);render();say(`${data.q.length} soal terbaca. Kunci awal A, periksa sebelum diunduh.\n${warns.join('\n')}`);save()}
   catch(err){say('Gagal membaca file: '+(err.message||err))}e.target.value=''};
 $('dl').onclick=()=>{if(!data.q.length)return say('Pilih file Word dulu.');
   const head=['No Soal','Soal','PilA','PilB','PilC','PilD','PilE','jawab','Jenis','file1','file2','fileA','fileB','fileC','fileD','fileE'];
   const rows=[head,...data.q.map((x,i)=>[i+1,x.soal,...x.opt,x.key,1,'','','','','','',''])];
+  if($('fmt').value==='xlsx'){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'CandyCBT');return XLSX.writeFile(wb,data.name+'.xlsx')}
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([makeXLS(rows,XLSX.CFB)],{type:'application/vnd.ms-excel'}));
   link.download=data.name+'.xls';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)};
