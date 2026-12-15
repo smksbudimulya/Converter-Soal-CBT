@@ -30,13 +30,21 @@ article>b{display:inline-block;font:700 1.05rem "Baloo 2",sans-serif;color:#fff;
 .opt>b{flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#cfd2f5);color:#1d1b4b;box-shadow:0 3px 5px #0004}
 .opt.key{border-color:var(--ok);background:#10b9811f}.opt.key>b{background:radial-gradient(circle at 35% 30%,#34d399,#047857);color:#fff}
 article img{background:#fff;vertical-align:middle;max-width:100%;border-radius:6px}p{margin:6px 0}
+#list.cbt article{display:flex;gap:14px;padding:14px 18px;margin:0;border-radius:0;box-shadow:none;border-width:0 0 1px}
+#list.cbt article:nth-child(odd){background:#5b4bf510}#list.cbt article:first-child{border-radius:22px 22px 0 0}#list.cbt article:last-child{border-radius:0 0 22px 22px}
+#list.cbt .no{flex:none;width:28px;color:var(--a);font-weight:700}.cbt .bd{flex:1;min-width:0}
+.og{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:auto auto;grid-auto-flow:column;gap:2px 14px;margin:6px 0;font-size:.92rem}
+.og div{display:flex;gap:8px}.og p{margin:0}.og .k{font-weight:700;color:var(--ok)}
+.bad{outline:3px solid #e0466a}
+@media(max-width:600px){.og{grid-template-columns:1fr;grid-auto-flow:row;grid-template-rows:none}}
 dialog{max-width:min(92vw,700px);padding:22px}dialog::backdrop{background:#0d0b2acc;backdrop-filter:blur(4px)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body><main>
 <header><h1>Converter Word to Excel CBT SMKBM</h1><p>Dari lembar Word menjadi Excel siap import, lengkap dengan bacaan, gambar, dan rumus.</p></header>
 <section class="panel">
 <label class="drop">📄 Pilih atau seret file Word ke sini<small>Format .docx (file .doc simpan ulang dulu sebagai .docx)</small><input type="file" id="file" accept=".docx,.doc" aria-label="Pilih file Word"></label>
-<div class="row"><select id="fmt" aria-label="Format Excel"><option value="xls">.xls (SMKBM CBT)</option><option value="xlsx">.xlsx</option></select><button id="dl">⬇️ Unduh Excel</button><button id="clr">Hapus data</button></div>
+<div class="row"><select id="fmt" aria-label="Format Excel"><option value="xls">.xls (Candy CBT)</option><option value="xlsx">.xlsx</option></select><button id="dl">⬇️ Unduh Excel</button><button id="cbt">👁️ Cek tampilan CBT</button><button id="word">📝 Unduh Word</button><button id="clr">Hapus data</button></div>
+<label class="drop" style="margin-top:16px;padding:14px;font-size:1.05rem">📊 Buka file Excel untuk dicek atau dijadikan Word<small>.xls atau .xlsx hasil converter ini</small><input type="file" id="xin" accept=".xls,.xlsx" aria-label="Buka file Excel"></label>
 <details><summary>Cek kunci dengan AI (opsional)</summary><div class="row"><input type="password" id="key" placeholder="API key Gemini"><input id="model" value="gemini-3.8-flash"><button id="ai">✨ Cek kunci</button></div></details>
 </section>
 <div id="msg"></div><div id="list"></div>
@@ -88,6 +96,60 @@ function makeXLS(rows,CFB){
   for(const p of parts){out.set(p,o);o+=p.length}
   const cfb=CFB.utils.cfb_new();CFB.utils.cfb_add(cfb,'/Workbook',out);
   return CFB.write(cfb,{type:'array'});
+}
+// Excel (HTML soal) ke Word (.docx)
+const WNS='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+const xesc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+async function makeDocx(qs,withKey,dims,JSZipLib){
+  const media=[], rels=[]; let pid=1;
+  async function inl(node,f){
+    if(node.nodeType===3)return node.textContent?`<w:r><w:rPr>${f.b?'<w:b/>':''}${f.i?'<w:i/>':''}${f.u?'<w:u w:val="single"/>':''}${f.v?`<w:vertAlign w:val="${f.v}"/>`:''}</w:rPr><w:t xml:space="preserve">${xesc(node.textContent.replace(/\u00a0/g,' '))}</w:t></w:r>`:'';
+    if(node.nodeType!==1)return '';
+    const t=node.localName;
+    if(t==='br')return '<w:r><w:br/></w:r>';
+    if(t==='img'){
+      const m=(node.getAttribute('src')||'').match(/^data:image\/(\w+);base64,(.+)$/);if(!m)return '';
+      const ext=m[1]==='jpeg'||m[1]==='jpg'?'jpeg':m[1]==='png'?'png':null;if(!ext)return '';
+      const d=await dims(node.getAttribute('src')), n=++pid, cx=Math.round(d.w*9525), cy=Math.round(d.h*9525);
+      media.push({name:`image${n}.${ext}`,data:m[2]});rels.push(`<Relationship Id="rId${n+10}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${n}.${ext}"/>`);
+      const alt=node.getAttribute('data-equation')?decodeURIComponent(node.getAttribute('data-equation')):'gambar';
+      return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Gambar ${n}" descr="${xesc(alt)}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${n}" name="image${n}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId${n+10}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    }
+    const g={...f};if(/^(strong|b)$/.test(t))g.b=1;if(/^(em|i)$/.test(t))g.i=1;if(t==='u')g.u=1;if(t==='sup')g.v='superscript';if(t==='sub')g.v='subscript';
+    let s='';for(const c of node.childNodes)s+=await inl(c,g);return s;
+  }
+  async function paras(html,num){   // num: id daftar untuk paragraf pertama
+    const body=new DOMParser().parseFromString(html||'','text/html').body, out=[]; let buf=[];
+    const flush=async()=>{if(buf.length&&buf.some(n=>n.textContent.trim()||n.localName==='img')){let s='';for(const n of buf)s+=await inl(n,{});out.push(s)}buf=[]};
+    for(const n of body.childNodes){
+      if(n.nodeType===1&&/^(p|div)$/.test(n.localName)){await flush();let s='';for(const c of n.childNodes)s+=await inl(c,{});if(s)out.push(s)}
+      else buf.push(n)}
+    await flush();
+    return out.map((s,i)=>`<w:p>${i===0&&num?`<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${num}"/></w:numPr></w:pPr>`:''}${s}</w:p>`).join('');
+  }
+  const split=s=>{const m=String(s||'').match(/^([\s\S]*)<p>(?:&nbsp;|\s)*<\/p>\s*([\s\S]*)$/);return m&&m[1].trim()?{pass:m[1].trim(),q:m[2]}:{pass:'',q:s}};
+  const items=qs.map(x=>({...split(x.soal),opt:x.opt,key:x.key}));
+  let b='';
+  for(let i=0;i<items.length;i++){
+    const it=items[i];
+    if(it.pass&&(i===0||items[i-1].pass!==it.pass)){
+      let j=i;while(j+1<items.length&&items[j+1].pass===it.pass)j++;
+      b+=`<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Text for questions number ${i+1} to ${j+1}</w:t></w:r></w:p>`+await paras(it.pass,0);
+    }
+    b+=await paras(it.q||'<p></p>',1);
+    for(let k=0;k<5;k++)if(it.opt[k]&&String(it.opt[k]).trim())b+=await paras(it.opt[k],i+2);
+  }
+  if(withKey)b+=`<w:p><w:r><w:br w:type="page"/></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>Kunci jawaban</w:t></w:r></w:p><w:p><w:r><w:t>${xesc(qs.map((x,i)=>`${i+1}-${x.key}`).join(',  '))}</w:t></w:r></w:p>`;
+  const lvl=f=>`<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${f}"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${f==='decimal'?360:720}" w:hanging="360"/></w:pPr></w:lvl>`;
+  const numbering=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering ${WNS}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/>${lvl('decimal')}</w:abstractNum><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="singleLevel"/>${lvl('lowerLetter')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>${items.map((_,i)=>`<w:num w:numId="${i+2}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
+  const z=new JSZipLib();
+  z.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>');
+  z.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  z.file('word/_rels/document.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>${rels.join('')}</Relationships>`);
+  z.file('word/numbering.xml',numbering);
+  z.file('word/document.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${WNS}><w:body>${b}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+  for(const m of media)z.file('word/media/'+m.name,m.data,{base64:true});
+  return z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
 }
 const $=id=>document.getElementById(id), L='ABCDE';
 let data={name:'soal',q:[]}, zip, rels, nums, warns;
@@ -211,14 +273,20 @@ async function parse(file){
 }
 const say=t=>$('msg').textContent=t;
 function save(){try{localStorage.setItem('cbt',JSON.stringify(data))}catch(e){say('Data terlalu besar untuk disimpan di browser. Unduh Excel sebelum menutup halaman.')}}
+let cbtView=false;
 function render(){
-  $('list').innerHTML='';
+  $('list').innerHTML='';$('list').className=cbtView?'cbt':'';
+  if(cbtView){
+    data.q.forEach((x,i)=>{const a=document.createElement('article');
+      a.innerHTML=`<div class="no">${i+1}</div><div class="bd">${x.soal}<div class="og">${x.opt.map((o,j)=>o?`<div class="${L[j]===x.key?'k':''}"><span>${L[j]}.</span>${o}</div>`:'').join('')}</div><b>Kunci : ${x.key}</b></div>`;
+      $('list').append(a)});
+    $('list').querySelectorAll('img').forEach(im=>{im.onerror=()=>im.classList.add('bad')});return}
   data.q.forEach((x,i)=>{const a=document.createElement('article');
     a.innerHTML=`<b>Soal ${i+1}</b>${x.soal}${x.opt.map((o,j)=>o?`<div class="opt ${L[j]===x.key?'key':''}"><b>${L[j]}</b>${o}</div>`:'').join('')}<label>Kunci <select>${[...L].map(l=>`<option ${l===x.key?'selected':''}>${l}</option>`).join('')}</select></label>`;
     a.querySelector('select').onchange=e=>{x.key=e.target.value;a.querySelectorAll('.opt').forEach(d=>d.classList.toggle('key',d.firstChild.textContent===x.key));save()};$('list').append(a)});
 }
 $('list').onclick=e=>{
-  const img=e.target;if(img.tagName!=='IMG'||img.classList.contains('fm-editor-equation'))return;
+  const img=e.target;if($('list').classList.contains('cbt'))return;if(img.tagName!=='IMG'||img.classList.contains('fm-editor-equation'))return;
   const x=data.q[[...$('list').children].indexOf(img.closest('article'))], src=img.getAttribute('src');
   const d=$('crop'), pic=$('pic'), box=$('box');let a=null,sel=null;
   pic.src=src;box.style.cssText='';d.showModal();
@@ -240,6 +308,26 @@ $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
   say('Membaca…');
   try{await parse(f);render();say(`${data.q.length} soal terbaca. Kunci awal A, periksa sebelum diunduh.\n${warns.join('\n')}`);save()}
   catch(err){say('Gagal membaca file: '+(err.message||err))}e.target.value=''};
+function check(){
+  const w=[],nImg=data.q.filter(x=>/<img/.test(x.soal+x.opt.join(''))).length,nEq=data.q.filter(x=>/fm-editor-equation/.test(x.soal+x.opt.join(''))).length;
+  data.q.forEach((x,i)=>{const c=x.opt.filter(o=>o&&o.trim()).length;
+    if(!String(x.soal).replace(/<[^>]+>|&nbsp;/g,'').trim()&&!/<img/.test(x.soal))w.push(`Soal ${i+1}: teks soal kosong.`);
+    if(c<2)w.push(`Soal ${i+1}: pilihan kurang dari 2.`);
+    if(!/^[A-E]$/.test(x.key)||!x.opt['ABCDE'.indexOf(x.key)])w.push(`Soal ${i+1}: kunci "${x.key}" tidak cocok dengan pilihan yang ada.`);
+    if([x.soal,...x.opt].some(v=>String(v).length>32767))w.push(`Soal ${i+1}: terlalu panjang untuk sel Excel.`)});
+  return `${data.q.length} soal, ${nImg} soal bergambar, ${nEq} soal berumus.\n`+(w.length?w.join('\n'):'Tidak ada masalah ditemukan.')+'\nGambar yang gagal tampil ditandai kotak merah.\nTampilan ini dari isi Excel, hasil import sebenarnya tetap cek di panel CBT.'}
+$('cbt').onclick=()=>{if(!data.q.length)return say('Belum ada soal.');cbtView=!cbtView;render();say(cbtView?check():'');$('cbt').textContent=cbtView?'✏️ Kembali mengedit':'👁️ Cek tampilan CBT'};
+$('xin').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  try{const wb=XLSX.read(await f.arrayBuffer()),r=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+    const h=r[0].map(v=>String(v).trim().toLowerCase()), ix=k=>h.indexOf(k.toLowerCase());
+    const cs=ix('soal'),cp=ix('pila'),ck=ix('jawab');if(cs<0||cp<0||ck<0)throw Error('kolom Soal, PilA, dan jawab tidak ditemukan');
+    data={name:f.name.replace(/\.xlsx?$/i,''),q:r.slice(1).filter(x=>String(x[cs]).trim()).map(x=>({soal:String(x[cs]),opt:[0,1,2,3,4].map(k=>String(x[cp+k]??'')),key:String(x[ck]).trim().toUpperCase()}))};
+    cbtView=true;$('cbt').textContent='✏️ Kembali mengedit';render();say(check());save()}
+  catch(err){say('Gagal membuka Excel: '+err.message)}e.target.value=''};
+const dim=src=>new Promise(ok=>{const i=new Image();i.onload=()=>ok({w:i.width,h:i.height});i.onerror=()=>ok({w:100,h:50});i.src=src});
+$('word').onclick=async()=>{if(!data.q.length)return say('Belum ada soal.');say('Membuat Word…');
+  try{const b=await makeDocx(data.q,true,dim,JSZip),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=data.name+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);say('File Word dibuat. Kunci jawaban ada di halaman terakhir.')}
+  catch(err){say('Gagal membuat Word: '+err.message)}};
 $('dl').onclick=()=>{if(!data.q.length)return say('Pilih file Word dulu.');
   const head=['No Soal','Soal','PilA','PilB','PilC','PilD','PilE','jawab','Jenis','file1','file2','fileA','fileB','fileC','fileD','fileE'];
   const rows=[head,...data.q.map((x,i)=>[i+1,x.soal,...x.opt,x.key,1,'','','','','','',''])];
